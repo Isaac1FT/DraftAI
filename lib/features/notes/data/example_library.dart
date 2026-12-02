@@ -199,7 +199,7 @@ class ExampleLibrary implements ExampleService {
             children: [
               pw.Text(
                 'DraftAI - Documento de ejemplo',
-                style: pw.TextStyle(fontSize: 22),
+                style: const pw.TextStyle(fontSize: 22),
               ),
               pw.SizedBox(height: 20),
               pw.Text(

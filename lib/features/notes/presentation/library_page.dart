@@ -202,20 +202,28 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       );
       if (!mounted) return;
       final ctrl = ref.read(controllerProvider.notifier);
-      if (action == 'edit') openPage(context, NotePage(note: note, edit: true));
-      if (action == 'search') openPage(context, const SearchPage());
-      if (action == 'export') await exportMenu(context, ref, [note]);
-      if (action == 'ai') openPage(context, AiPage(initialNotes: [note]));
-      if (action == 'restore')
-        await runAction(context, () => ctrl.restore(note));
-      if (action == 'trash') await runAction(context, () => ctrl.trash(note));
-      if (action == 'delete' &&
-          await confirm(
+      switch (action) {
+        case 'edit':
+          openPage(context, NotePage(note: note, edit: true));
+        case 'search':
+          openPage(context, const SearchPage());
+        case 'export':
+          await exportMenu(context, ref, [note]);
+        case 'ai':
+          openPage(context, AiPage(initialNotes: [note]));
+        case 'restore':
+          await runAction(context, () => ctrl.restore(note));
+        case 'trash':
+          await runAction(context, () => ctrl.trash(note));
+        case 'delete':
+          if (await confirm(
             context,
             'Eliminar definitivamente',
             'Se eliminará este apunte y sus archivos. Esta acción no se puede deshacer.',
           )) {
-        if (mounted) await runAction(context, () => ctrl.remove(note));
+            if (!mounted) return;
+            await runAction(context, () => ctrl.remove(note));
+          }
       }
     },
   );
@@ -237,7 +245,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const DraftAiLogo(size: 29),
-                  SizedBox(width: 8),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       tab == 3 ? tr(context, 'Papelera') : appName,
@@ -291,7 +299,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                     ),
                   ),
                 ),
-                loading: () => Center(child: CircularProgressIndicator()),
+                loading: () => const Center(child: CircularProgressIndicator()),
               ),
             ),
           ],
@@ -342,7 +350,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   ? Theme.of(context).colorScheme.onSurface
                   : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            SizedBox(height: 5),
+            const SizedBox(height: 5),
             Text(
               tr(context, name),
               style: TextStyle(
@@ -395,7 +403,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               onPressed: () => setState(() => tab = 2),
               child: Text(
                 tr(context, 'Ver todos'),
-                style: TextStyle(fontSize: 11),
+                style: const TextStyle(fontSize: 11),
               ),
             ),
           ),
@@ -411,7 +419,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: recent.length,
-                separatorBuilder: (_, _) => SizedBox(width: 11),
+                separatorBuilder: (_, _) => const SizedBox(width: 11),
                 itemBuilder: (c, i) => SizedBox(
                   width: scaler.scale(144).clamp(144.0, 190.0).toDouble(),
                   child: InkWell(
@@ -425,7 +433,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(child: RecentNotePreview(note: recent[i])),
-                          SizedBox(height: 8),
+                          const SizedBox(height: 8),
                           Text(
                             recent[i].title,
                             maxLines: 2,
@@ -435,7 +443,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          SizedBox(height: 3),
+                          const SizedBox(height: 3),
                           Row(
                             children: [
                               Expanded(
@@ -463,7 +471,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 ),
               ),
             ),
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             key: const Key('new-note'),
             onPressed: () => createNote(context, ref),
@@ -518,7 +526,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             },
           ),
           if (lib.folders.isEmpty) ...[
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () => runAction(
                 context,
@@ -528,7 +536,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               label: Text(tr(context, 'Cargar biblioteca de ejemplo')),
             ),
           ],
-          SizedBox(height: 24),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -611,7 +619,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 alignment: Alignment.centerLeft,
                 minimumSize: const Size(double.infinity, 44),
               ),
-              icon: Icon(Icons.description_outlined, size: 16),
+              icon: const Icon(Icons.description_outlined, size: 16),
               label: Text(
                 n.title,
                 maxLines: 2,
@@ -830,7 +838,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     return ResponsiveBody(
       child: ListView(
         children: [
-          SectionTitle('Tus apuntes'),
+          const SectionTitle('Tus apuntes'),
           if (!selecting && notes.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1041,9 +1049,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     child: Column(
       children: [
         Icon(icon, size: 40, color: AppColors.muted),
-        SizedBox(height: 12),
+        const SizedBox(height: 12),
         Text(title, style: Theme.of(context).textTheme.titleMedium),
-        SizedBox(height: 6),
+        const SizedBox(height: 6),
         Text(subtitle, textAlign: TextAlign.center),
       ],
     ),
@@ -1080,7 +1088,7 @@ class NoteTile extends StatelessWidget {
               size: 20,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1094,7 +1102,7 @@ class NoteTile extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Meta(
                     subtitle ??
                         '${note.topic.isEmpty ? 'Sin tema' : note.topic} · ${dateLabel(note.updatedAt)}',
@@ -1174,7 +1182,7 @@ class _RecentNotePreviewState extends ConsumerState<RecentNotePreview> {
                 ? Row(
                     children: [
                       const Icon(Icons.attach_file, size: 18),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           tr(context, 'Archivo adjunto'),
@@ -1204,7 +1212,7 @@ class _RecentNotePreviewState extends ConsumerState<RecentNotePreview> {
                 return Container(
                   color: scheme.surfaceContainerLow,
                   alignment: Alignment.center,
-                  child: SizedBox.square(
+                  child: const SizedBox.square(
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
@@ -2020,7 +2028,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         child: ResponsiveBody(
           child: ListView(
             children: [
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               TextField(
                 key: const Key('search-field'),
                 controller: search,
@@ -2051,7 +2059,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ),
                 ),
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
@@ -2091,7 +2099,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               ),
               if (listening)
                 Padding(
-                  padding: EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(16),
                   child: Text(
                     tr(
                       context,
@@ -2106,7 +2114,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               ),
               if (results.isEmpty)
                 Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Text(
                     tr(
                       context,

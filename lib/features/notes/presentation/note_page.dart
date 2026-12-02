@@ -645,7 +645,7 @@ class _NotePageState extends ConsumerState<NotePage> {
                     title.text,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                SizedBox(height: 12),
+                const SizedBox(height: 12),
                 if (editing &&
                     !NoteDocument.delta(note).any(
                       (o) =>
@@ -673,9 +673,9 @@ class _NotePageState extends ConsumerState<NotePage> {
                     runSpacing: 4,
                     children: [for (final tag in note.tags) Pill('#$tag')],
                   ),
-                SizedBox(height: 10),
+                const SizedBox(height: 10),
                 if (editing && lib != null) _location(lib),
-                SizedBox(height: 16),
+                const SizedBox(height: 16),
                 if (editing && pendingFiles.isNotEmpty) ...[
                   Text(
                     tr(
@@ -888,7 +888,7 @@ class _NotePageState extends ConsumerState<NotePage> {
                       ],
                     ),
                   ),
-                SizedBox(height: 24),
+                const SizedBox(height: 24),
               ],
             ),
           ),
@@ -1100,6 +1100,7 @@ class _NotePageState extends ConsumerState<NotePage> {
     )) {
       return;
     }
+    if (!mounted) return;
     await runAction(context, () async {
       await ref.read(controllerProvider.notifier).trash(committed);
       if (!mounted) return;
