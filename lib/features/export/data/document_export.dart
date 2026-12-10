@@ -133,58 +133,42 @@ class DocumentExport
         continue;
       }
 
-      var run = index;
+      final runStartIndex = index;
       final buffer = StringBuffer();
       final runEnds = <int>[];
       while (index < delta.length && delta[index]['insert'] is String) {
         buffer.write(delta[index++]['insert']);
         runEnds.add(buffer.length);
       }
-      final text = buffer.toString();
-      var offset = 0;
-      var runStart = 0;
-
-      List<Map<String, dynamic>> takeUntil(int end, {bool keep = true}) {
-        final fragments = <Map<String, dynamic>>[];
-        while (offset < end) {
-          final op = delta[run];
-          final value = op['insert'] as String;
-          final runEnd = runStart + value.length;
-          final stop = end < runEnd ? end : runEnd;
-          if (keep && stop > offset) {
-            fragments.add({
-              ...op,
-              'insert': value.substring(offset - runStart, stop - runStart),
-            });
-          }
-          offset = stop;
-          if (offset == runEnd) {
-            run++;
-            runStart = runEnd;
-          }
-        }
-        return fragments;
-      }
-
-      var boundary = 0;
-      for (final match in _formulaPattern.allMatches(text)) {
-        while (runEnds[boundary] <= match.start) {
-          boundary++;
-        }
-        final source = match[0]!;
-        // Leave ordinary same-run formulas in their original style span.
-        if (match.end <= runEnds[boundary] && !source.contains('\n')) continue;
-
-        yield* takeUntil(match.start);
-        // Consume the source runs without writing Markdown emphasis inside TeX.
-        takeUntil(match.end, keep: false);
-        yield {
-          'insert': _mathText(_formulaSource(match)) ?? source,
-          'verbatimFormula': true,
-        };
-      }
-      yield* takeUntil(text.length);
+      yield* _splitFormulaRun(delta, runStartIndex, buffer.toString(), runEnds);
     }
+  }
+
+  Iterable<Map<String, dynamic>> _splitFormulaRun(
+    List<Map<String, dynamic>> delta,
+    int runStartIndex,
+    String text,
+    List<int> runEnds,
+  ) sync* {
+    final cursor = _ExportTextCursor(delta, runStartIndex);
+    var boundary = 0;
+    for (final match in _formulaPattern.allMatches(text)) {
+      while (runEnds[boundary] <= match.start) {
+        boundary++;
+      }
+      final source = match[0]!;
+      // Leave ordinary same-run formulas in their original style span.
+      if (match.end <= runEnds[boundary] && !source.contains('\n')) continue;
+
+      yield* cursor.takeUntil(match.start);
+      // Consume the source runs without writing Markdown emphasis inside TeX.
+      cursor.takeUntil(match.end, keep: false);
+      yield {
+        'insert': _mathText(_formulaSource(match)) ?? source,
+        'verbatimFormula': true,
+      };
+    }
+    yield* cursor.takeUntil(text.length);
   }
 
   Future<void> _shareFiles(List<(String, Uint8List, String)> files) async {
@@ -1043,5 +1027,36 @@ class DocumentExport
       }
     }
     return Uint8List.fromList(ZipEncoder().encode(zip));
+  }
+}
+
+class _ExportTextCursor {
+  _ExportTextCursor(this._delta, this._run);
+
+  final List<Map<String, dynamic>> _delta;
+  int _run;
+  int _offset = 0;
+  int _runStart = 0;
+
+  List<Map<String, dynamic>> takeUntil(int end, {bool keep = true}) {
+    final fragments = <Map<String, dynamic>>[];
+    while (_offset < end) {
+      final op = _delta[_run];
+      final value = op['insert'] as String;
+      final runEnd = _runStart + value.length;
+      final stop = end < runEnd ? end : runEnd;
+      if (keep && stop > _offset) {
+        fragments.add({
+          ...op,
+          'insert': value.substring(_offset - _runStart, stop - _runStart),
+        });
+      }
+      _offset = stop;
+      if (_offset == runEnd) {
+        _run++;
+        _runStart = runEnd;
+      }
+    }
+    return fragments;
   }
 }

@@ -156,14 +156,17 @@ class _QuizSetupDialogState extends State<_QuizSetupDialog> {
     );
   }
 
-  Widget _dateButton(bool start, DateTime? date) => OutlinedButton.icon(
-    onPressed: () => _chooseDate(start),
-    icon: const Icon(Icons.calendar_today_outlined, size: 16),
-    label: Text(
-      '${tr(context, start ? 'Desde' : 'Hasta')} '
-      '${date == null ? tr(context, start ? 'el inicio' : 'hoy') : dateLabel(date)}',
-    ),
-  );
+  Widget _dateButton(bool start, DateTime? date) {
+    final prefix = tr(context, start ? 'Desde' : 'Hasta');
+    final emptyDateLabel = start ? 'el inicio' : 'hoy';
+    final value = date == null ? tr(context, emptyDateLabel) : dateLabel(date);
+
+    return OutlinedButton.icon(
+      onPressed: () => _chooseDate(start),
+      icon: const Icon(Icons.calendar_today_outlined, size: 16),
+      label: Text('$prefix $value'),
+    );
+  }
 
   String _difficultyLabel(AiQuizDifficulty difficulty) => switch (difficulty) {
     AiQuizDifficulty.easy => 'Fácil',

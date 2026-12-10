@@ -28,6 +28,73 @@ abstract final class FileValidation {
       latin1.decode(bytes.sublist(0, 4)) == 'RIFF' &&
       latin1.decode(bytes.sublist(8, 12)) == 'WEBP';
 
+  static bool _validatePng(Uint8List bytes, String name) {
+    if (!name.endsWith('.png') ||
+        !_hasPrefix(bytes, _pngHeader) ||
+        bytes.length < 33) {
+      return false;
+    }
+    final data = bytes.buffer.asByteData(
+      bytes.offsetInBytes,
+      bytes.lengthInBytes,
+    );
+    return _validDimensions(data.getUint32(16), data.getUint32(20));
+  }
+
+  static bool _validateJpeg(Uint8List bytes, String name) {
+    final hasJpegExtension = name.endsWith('.jpg') || name.endsWith('.jpeg');
+    return hasJpegExtension &&
+        _hasPrefix(bytes, _jpegHeader) &&
+        _hasValidJpegDimensions(bytes);
+  }
+
+  static bool _hasValidJpegDimensions(Uint8List bytes) {
+    var offset = 2;
+    while (offset + 8 < bytes.length) {
+      if (bytes[offset] != 255) {
+        offset++;
+        continue;
+      }
+      final marker = bytes[offset + 1];
+      offset += 2;
+      if (marker == 0xd9 || marker == 0xda) return false;
+      if (_isStandaloneJpegMarker(marker)) continue;
+
+      final segmentLength = (bytes[offset] << 8) + bytes[offset + 1];
+      if (segmentLength < 2 || offset + segmentLength > bytes.length) {
+        return false;
+      }
+      if (const [0xc0, 0xc1, 0xc2].contains(marker)) {
+        final height = (bytes[offset + 3] << 8) + bytes[offset + 4];
+        final width = (bytes[offset + 5] << 8) + bytes[offset + 6];
+        return _validDimensions(width, height);
+      }
+      offset += segmentLength;
+    }
+    return false;
+  }
+
+  static bool _isStandaloneJpegMarker(int marker) =>
+      marker == 0 ||
+      marker == 255 ||
+      marker == 0xd8 ||
+      (marker >= 0xd0 && marker <= 0xd7);
+
+  static bool _validDimensions(int width, int height) =>
+      width > 0 && height > 0 && width * height <= 24000000;
+
+  static bool _validateText(Uint8List bytes, String name) {
+    if (!(name.endsWith('.txt') || name.endsWith('.md')) || bytes.contains(0)) {
+      return false;
+    }
+    try {
+      utf8.decode(bytes);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static void validate(PickedFile f) {
     final b = f.bytes;
     if (b.isEmpty || b.length > maxBytes) {
@@ -45,45 +112,9 @@ abstract final class FileValidation {
                 .decode(b.sublist(b.length > 2048 ? b.length - 2048 : 0))
                 .contains('%%EOF');
       case 'image/png':
-        valid = name.endsWith('.png') && starts(_pngHeader) && b.length >= 33;
-        if (valid) {
-          final d = b.buffer.asByteData(b.offsetInBytes, b.lengthInBytes);
-          final w = d.getUint32(16), h = d.getUint32(20);
-          valid = w > 0 && h > 0 && w * h <= 24000000;
-        }
+        valid = _validatePng(b, name);
       case 'image/jpeg':
-        valid =
-            (name.endsWith('.jpg') || name.endsWith('.jpeg')) &&
-            starts(_jpegHeader) &&
-            b.length >= 4;
-        if (valid) {
-          var found = false, i = 2;
-          while (i + 8 < b.length) {
-            if (b[i] != 255) {
-              i++;
-              continue;
-            }
-            final marker = b[i + 1];
-            i += 2;
-            if (marker == 0xd9 || marker == 0xda) break;
-            if (marker == 0 ||
-                marker == 255 ||
-                marker == 0xd8 ||
-                (marker >= 0xd0 && marker <= 0xd7)) {
-              continue;
-            }
-            final size = (b[i] << 8) + b[i + 1];
-            if (size < 2 || i + size > b.length) break;
-            if ([0xc0, 0xc1, 0xc2].contains(marker)) {
-              final h = (b[i + 3] << 8) + b[i + 4],
-                  w = (b[i + 5] << 8) + b[i + 6];
-              found = w > 0 && h > 0 && w * h <= 24000000;
-              break;
-            }
-            i += size;
-          }
-          valid = found;
-        }
+        valid = _validateJpeg(b, name);
       case 'image/webp':
         valid = name.endsWith('.webp') && b.length >= 30 && _isWebp(b);
         if (valid && latin1.decode(b.sublist(12, 16)) == 'VP8X') {
@@ -92,15 +123,7 @@ abstract final class FileValidation {
           valid = w * h <= 24000000;
         }
       case 'text/plain':
-        valid =
-            (name.endsWith('.txt') || name.endsWith('.md')) && !b.contains(0);
-        if (valid) {
-          try {
-            utf8.decode(b);
-          } catch (_) {
-            valid = false;
-          }
-        }
+        valid = _validateText(b, name);
     }
     if (!valid) {
       throw const AppFailure(

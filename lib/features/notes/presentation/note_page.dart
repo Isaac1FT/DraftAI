@@ -471,76 +471,7 @@ class _NotePageState extends ConsumerState<NotePage> {
         if (!didPop) _back();
       },
       child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: tr(context, 'Volver'),
-            onPressed: _back,
-            icon: const Icon(Icons.arrow_back),
-          ),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Meta(tr(context, 'DraftAI')),
-              Text(
-                tr(
-                  context,
-                  editing
-                      ? 'Editar apunte'
-                      : reading
-                      ? 'Modo lectura'
-                      : note.title,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16),
-              ),
-            ],
-          ),
-          bottom: _searchOpen
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(54),
-                  child: NoteSearchBar(
-                    controller: _searchInput,
-                    focus: _searchFocus,
-                    query: _searchQuery,
-                    count: _searchCount,
-                    onChanged: _searchText,
-                    onStep: _stepSearch,
-                    onClose: _closeNoteSearch,
-                  ),
-                )
-              : null,
-          actions: [
-            if (!editing) HeaderSearchActions(onSearch: _openNoteSearch),
-            if (editing)
-              IconButton(
-                tooltip: tr(context, 'Insertar'),
-                onPressed: _insertMenu,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 22),
-              ),
-            if (editing)
-              TextButton(
-                onPressed: saving || inserting ? null : _saveAndView,
-                style: TextButton.styleFrom(
-                  backgroundColor:
-                      Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white
-                      : Colors.black,
-                  foregroundColor:
-                      Theme.of(context).brightness == Brightness.dark
-                      ? Colors.black
-                      : Colors.white,
-                ),
-                child: Text(tr(context, 'Guardar')),
-              ),
-            if (editing)
-              IconButton(
-                tooltip: tr(context, 'Historial de versiones'),
-                onPressed: _history,
-                icon: const Icon(Icons.history, size: 22),
-              ),
-          ],
-        ),
+        appBar: _buildAppBar(context),
         body: SafeArea(
           top: false,
           child: ResponsiveBody(
@@ -549,289 +480,23 @@ class _NotePageState extends ConsumerState<NotePage> {
               controller: scroll,
               padding: const EdgeInsets.symmetric(vertical: 16),
               children: [
-                if (!editing)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Meta(
-                          tr(context, 'Actualizado') +
-                              ' ' +
-                              dateLabel(note.updatedAt),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: tr(context, 'Exportar'),
-                        onPressed: _export,
-                        icon: const Icon(Icons.ios_share_outlined, size: 20),
-                      ),
-                      if (!reading)
-                        IconButton(
-                          tooltip: tr(context, 'Enviar a la papelera'),
-                          onPressed: _trashNote,
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                        ),
-                      IconButton(
-                        tooltip: tr(
-                          context,
-                          reading ? 'Salir de lectura' : 'Lectura',
-                        ),
-                        onPressed: () => setState(() => reading = !reading),
-                        icon: Icon(
-                          reading ? Icons.menu_book : Icons.menu_book_outlined,
-                          size: 20,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: tr(context, 'Más'),
-                        onPressed: _more,
-                        icon: const Icon(Icons.more_vert, size: 20),
-                      ),
-                    ],
-                  ),
-                if (reading)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      IconButton(
-                        tooltip: tr(context, 'Reducir texto'),
-                        onPressed: readingScale <= .85
-                            ? null
-                            : () => _changeReadingScale(-.1),
-                        icon: const Icon(Icons.text_decrease, size: 20),
-                      ),
-                      IconButton(
-                        tooltip: tr(context, 'Ampliar texto'),
-                        onPressed: readingScale >= 1.65
-                            ? null
-                            : () => _changeReadingScale(.1),
-                        icon: const Icon(Icons.text_increase, size: 20),
-                      ),
-                    ],
-                  ),
+                if (!editing) _buildReadToolbar(context),
+                if (reading) _buildReadingScaleControls(context),
                 if (saving || aiBusy) const LinearProgressIndicator(),
                 if (dirty && !saving && status.startsWith('No se pudo'))
                   Text(tr(context, status)),
-                if (editing)
-                  TextField(
-                    key: const Key('note-title'),
-                    controller: title,
-                    maxLength: 200,
-                    buildCounter: (
-                      _, {
-                      required currentLength,
-                      required isFocused,
-                      maxLength,
-                    }) => null,
-                    style: Theme.of(context).textTheme.titleLarge,
-                    decoration: InputDecoration(
-                      labelText: tr(context, 'Título del apunte'),
-                      helperText: tr(
-                        context,
-                        'Un buen nombre ayuda a clasificar mejor a la IA.',
-                      ),
-                      helperMaxLines: 2,
-                      errorText: titleError == null
-                          ? null
-                          : tr(context, titleError!),
-                    ),
-                    onChanged: (value) {
-                      if (value.trim().isNotEmpty && titleError != null) {
-                        setState(() => titleError = null);
-                      }
-                    },
-                  )
-                else
-                  SelectableText(
-                    title.text,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                const SizedBox(height: 12),
-                if (editing &&
-                    !NoteDocument.delta(note).any(
-                      (o) =>
-                          [1, 2].contains((o['attributes'] as Map?)?['header']),
-                    ))
-                  TextField(
-                    controller: topic,
-                    maxLength: 120,
-                    decoration: InputDecoration(
-                      labelText: tr(context, 'Tema'),
-                      hintText: tr(context, 'Ej. Geometría diferencial'),
-                    ),
-                  )
-                else if (topic.text.isNotEmpty &&
-                    NoteSections.read(note).length <= 1)
-                  Pill(topic.text),
-                if (editing)
-                  NoteTagsEditor(
-                    tags: note.tags,
-                    onChanged: saving ? null : _setTags,
-                  )
-                else if (!reading && note.tags.isNotEmpty)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [for (final tag in note.tags) Pill('#$tag')],
-                  ),
-                const SizedBox(height: 10),
-                if (editing && lib != null) _location(lib),
-                const SizedBox(height: 16),
-                if (editing && pendingFiles.isNotEmpty) ...[
-                  Text(
-                    tr(
-                      context,
-                      'Toca una línea del texto y luego pulsa Insertar.',
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: inserting
-                        ? null
-                        : () async {
-                            final files = List<PickedFile>.of(pendingFiles);
-                            final insertion = editor.selection.extentOffset
-                                .clamp(0, editor.document.length - 1);
-                            await runAction(context, () async {
-                              await _insertFiles(files, at: insertion);
-                              if (mounted) setState(() => pendingFiles = []);
-                            });
-                          },
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: Text(
-                      tr(context, 'Insertar ${pendingFiles.length} archivos'),
-                    ),
-                  ),
-                ],
-                if (editing)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: saving ? null : _newTopic,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: Text(tr(context, 'Añadir tema')),
-                    ),
-                  ),
+                ..._buildNoteDetails(context, lib),
                 if (!editing &&
                     NoteSections.read(note).every(
                       (s) =>
                           !note.document.contains(NoteSections.label(s.date)),
                     ))
                   Meta(NoteSections.label(note.updatedAt.toLocal())),
-                Surface(
-                  key: const ValueKey('note-document-surface'),
-                  child: NotePaper(
-                    pattern: PaperPatternPainter(
-                      style: pageStyle,
-                      color: Theme.of(context).colorScheme.onSurface,
-                      scale: textScale,
-                    ),
-                    child: MediaQuery(
-                      data: MediaQuery.of(context)
-                          .copyWith(textScaler: TextScaler.linear(textScale)),
-                      child: !editing
-                          ? NoteReader(
-                              note: _snapshot(),
-                              wideSpacing: wideSpacing,
-                              search: _searchQuery,
-                              onSearchResult: _showSearchResult,
-                            )
-                          : q.QuillEditor(
-                              controller: editor,
-                              focusNode: focus,
-                              scrollController: editorScroll,
-                              key: ValueKey((editor, editing)),
-                              config: q.QuillEditorConfig(
-                                contextMenuBuilder:
-                                    defaultTargetPlatform ==
-                                        TargetPlatform.android
-                                    ? _editorContextMenu
-                                    : null,
-                                customStyles: q.DefaultStyles(
-                                  paragraph:
-                                      q.DefaultStyles.getInstance(context)
-                                          .paragraph!
-                                          .copyWith(
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium!
-                                                .copyWith(
-                                                  fontSize: 15,
-                                                  height: wideSpacing
-                                                      ? widePaperLineHeight
-                                                      : 1.6,
-                                                ),
-                                            verticalSpacing:
-                                                const q.VerticalSpacing(3, 7),
-                                          ),
-                                  h3: q.DefaultStyles.getInstance(context).h3!
-                                      .copyWith(
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium!
-                                            .copyWith(
-                                              fontSize: 17,
-                                              height: 1.5,
-                                            ),
-                                      ),
-                                ),
-                                textSpanBuilder:
-                                    (
-                                      c,
-                                      node,
-                                      offset,
-                                      text,
-                                      style,
-                                      recognizer,
-                                    ) => TextSpan(
-                                      text: text,
-                                      recognizer: recognizer,
-                                      style:
-                                          RegExp(r'^\d{2}/\d{2}/\d{4}$')
-                                              .hasMatch(text.trim())
-                                          ? (style ?? const TextStyle())
-                                                .copyWith(
-                                                  fontSize: 11,
-                                                  height: 1.4,
-                                                  fontWeight: FontWeight.normal,
-                                                  color: Theme.of(c)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                )
-                                          : style,
-                                    ),
-                                embedBuilders: [
-                                  NoteMediaEmbed(
-                                    note.attachments
-                                        .where(
-                                          (a) => NoteDocument.references(
-                                            jsonEncode(
-                                              editor.document
-                                                  .toDelta()
-                                                  .toJson(),
-                                            ),
-                                          ).contains(a.id),
-                                        )
-                                        .toList(),
-                                    editable: editing,
-                                    onResize: _resizeImage,
-                                    onAlign: _alignImage,
-                                  ),
-                                  NoteTableEmbed(onEdit: _editTable),
-                                ],
-                                scrollable: false,
-                                autoFocus: false,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                placeholder: tr(
-                                  context,
-                                  'Escribe tus ideas aquí…',
-                                ),
-                                expands: false,
-                                minHeight: 220,
-                              ),
-                            ),
-                    ),
-                  ),
+                _buildPaperDocument(
+                  context,
+                  pageStyle,
+                  wideSpacing,
+                  textScale,
                 ),
                 if (note.lastAiModel.isNotEmpty)
                   Padding(
@@ -893,40 +558,402 @@ class _NotePageState extends ConsumerState<NotePage> {
             ),
           ),
         ),
-        bottomNavigationBar: reading
-            ? null
-            : SafeArea(
-                top: false,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.low
-                        : Colors.white,
-                    border: Border(
-                      top: BorderSide(color: Theme.of(context).dividerColor),
-                    ),
-                  ),
-                  child: editing
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            NoteFormatBar(
-                              controller: editor,
-                              onFormula: _formula,
-                              onInsertTable: _insertTable,
-                              onDismissKeyboard: _dismissEditorKeyboard,
-                              onPersistentColorChanged:
-                                  _setPersistentEditorColor,
-                            ),
-                            _editingTools(),
-                          ],
-                        )
-                      : _readingTools(),
-                ),
-              ),
+        bottomNavigationBar: reading ? null : _buildBottomBar(context),
       ),
     );
   }
+
+  AppBar _buildAppBar(BuildContext context) => AppBar(
+    leading: IconButton(
+      tooltip: tr(context, 'Volver'),
+      onPressed: _back,
+      icon: const Icon(Icons.arrow_back),
+    ),
+    title: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Meta(tr(context, 'DraftAI')),
+        Text(
+          tr(
+            context,
+            editing
+                ? 'Editar apunte'
+                : reading
+                ? 'Modo lectura'
+                : note.title,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16),
+        ),
+      ],
+    ),
+    bottom: _searchOpen
+        ? PreferredSize(
+            preferredSize: const Size.fromHeight(54),
+            child: NoteSearchBar(
+              controller: _searchInput,
+              focus: _searchFocus,
+              query: _searchQuery,
+              count: _searchCount,
+              onChanged: _searchText,
+              onStep: _stepSearch,
+              onClose: _closeNoteSearch,
+            ),
+          )
+        : null,
+    actions: [
+      if (!editing) HeaderSearchActions(onSearch: _openNoteSearch),
+      if (editing)
+        IconButton(
+          tooltip: tr(context, 'Insertar'),
+          onPressed: _insertMenu,
+          icon: const Icon(Icons.add_photo_alternate_outlined, size: 22),
+        ),
+      if (editing)
+        TextButton(
+          onPressed: saving || inserting ? null : _saveAndView,
+          style: TextButton.styleFrom(
+            backgroundColor:
+                Theme.of(context).brightness == Brightness.dark
+                ? Colors.white
+                : Colors.black,
+            foregroundColor:
+                Theme.of(context).brightness == Brightness.dark
+                ? Colors.black
+                : Colors.white,
+          ),
+          child: Text(tr(context, 'Guardar')),
+        ),
+      if (editing)
+        IconButton(
+          tooltip: tr(context, 'Historial de versiones'),
+          onPressed: _history,
+          icon: const Icon(Icons.history, size: 22),
+        ),
+    ],
+  );
+
+  Widget _buildReadToolbar(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Meta(
+          tr(context, 'Actualizado') +
+              ' ' +
+              dateLabel(note.updatedAt),
+        ),
+      ),
+      IconButton(
+        tooltip: tr(context, 'Exportar'),
+        onPressed: _export,
+        icon: const Icon(Icons.ios_share_outlined, size: 20),
+      ),
+      if (!reading)
+        IconButton(
+          tooltip: tr(context, 'Enviar a la papelera'),
+          onPressed: _trashNote,
+          icon: const Icon(Icons.delete_outline, size: 20),
+        ),
+      IconButton(
+        tooltip: tr(
+          context,
+          reading ? 'Salir de lectura' : 'Lectura',
+        ),
+        onPressed: () => setState(() => reading = !reading),
+        icon: Icon(
+          reading ? Icons.menu_book : Icons.menu_book_outlined,
+          size: 20,
+        ),
+      ),
+      IconButton(
+        tooltip: tr(context, 'Más'),
+        onPressed: _more,
+        icon: const Icon(Icons.more_vert, size: 20),
+      ),
+    ],
+  );
+
+  Widget _buildReadingScaleControls(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      IconButton(
+        tooltip: tr(context, 'Reducir texto'),
+        onPressed: readingScale <= .85
+            ? null
+            : () => _changeReadingScale(-.1),
+        icon: const Icon(Icons.text_decrease, size: 20),
+      ),
+      IconButton(
+        tooltip: tr(context, 'Ampliar texto'),
+        onPressed: readingScale >= 1.65
+            ? null
+            : () => _changeReadingScale(.1),
+        icon: const Icon(Icons.text_increase, size: 20),
+      ),
+    ],
+  );
+
+  Widget _buildPaperDocument(
+    BuildContext context,
+    String pageStyle,
+    bool wideSpacing,
+    double textScale,
+  ) => Surface(
+    key: const ValueKey('note-document-surface'),
+    child: NotePaper(
+      pattern: PaperPatternPainter(
+        style: pageStyle,
+        color: Theme.of(context).colorScheme.onSurface,
+        scale: textScale,
+      ),
+      child: MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: !editing
+            ? NoteReader(
+                note: _snapshot(),
+                wideSpacing: wideSpacing,
+                search: _searchQuery,
+                onSearchResult: _showSearchResult,
+              )
+            : q.QuillEditor(
+                controller: editor,
+                focusNode: focus,
+                scrollController: editorScroll,
+                key: ValueKey((editor, editing)),
+                config: q.QuillEditorConfig(
+                  contextMenuBuilder:
+                      defaultTargetPlatform ==
+                          TargetPlatform.android
+                      ? _editorContextMenu
+                      : null,
+                  customStyles: q.DefaultStyles(
+                    paragraph:
+                        q.DefaultStyles.getInstance(context)
+                            .paragraph!
+                            .copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium!
+                                  .copyWith(
+                                    fontSize: 15,
+                                    height: wideSpacing
+                                        ? widePaperLineHeight
+                                        : 1.6,
+                                  ),
+                              verticalSpacing:
+                                  const q.VerticalSpacing(3, 7),
+                            ),
+                    h3: q.DefaultStyles.getInstance(context).h3!
+                        .copyWith(
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium!
+                              .copyWith(
+                                fontSize: 17,
+                                height: 1.5,
+                              ),
+                        ),
+                  ),
+                  textSpanBuilder:
+                      (
+                        c,
+                        node,
+                        offset,
+                        text,
+                        style,
+                        recognizer,
+                      ) => TextSpan(
+                        text: text,
+                        recognizer: recognizer,
+                        style:
+                            RegExp(r'^\d{2}/\d{2}/\d{4}$')
+                                .hasMatch(text.trim())
+                            ? (style ?? const TextStyle())
+                                  .copyWith(
+                                    fontSize: 11,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.normal,
+                                    color: Theme.of(c)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  )
+                            : style,
+                      ),
+                  embedBuilders: [
+                    NoteMediaEmbed(
+                      note.attachments
+                          .where(
+                            (a) => NoteDocument.references(
+                              jsonEncode(
+                                editor.document
+                                    .toDelta()
+                                    .toJson(),
+                              ),
+                            ).contains(a.id),
+                          )
+                          .toList(),
+                      editable: editing,
+                      onResize: _resizeImage,
+                      onAlign: _alignImage,
+                    ),
+                    NoteTableEmbed(onEdit: _editTable),
+                  ],
+                  scrollable: false,
+                  autoFocus: false,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                  ),
+                  placeholder: tr(
+                    context,
+                    'Escribe tus ideas aquí…',
+                  ),
+                  expands: false,
+                  minHeight: 220,
+                ),
+              ),
+      ),
+    ),
+  );
+
+  Widget _buildBottomBar(BuildContext context) => SafeArea(
+    top: false,
+    child: Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? AppColors.low
+            : Colors.white,
+        border: Border(
+          top: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+      ),
+      child: editing
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NoteFormatBar(
+                  controller: editor,
+                  onFormula: _formula,
+                  onInsertTable: _insertTable,
+                  onDismissKeyboard: _dismissEditorKeyboard,
+                  onPersistentColorChanged:
+                      _setPersistentEditorColor,
+                ),
+                _editingTools(),
+              ],
+            )
+          : _readingTools(),
+    ),
+  );
+
+  List<Widget> _buildNoteDetails(BuildContext context, Library? lib) => [
+    _buildTitleField(context),
+    const SizedBox(height: 12),
+    if (editing &&
+        !NoteDocument.delta(note).any(
+          (o) =>
+              [1, 2].contains((o['attributes'] as Map?)?['header']),
+        ))
+      TextField(
+        controller: topic,
+        maxLength: 120,
+        decoration: InputDecoration(
+          labelText: tr(context, 'Tema'),
+          hintText: tr(context, 'Ej. Geometría diferencial'),
+        ),
+      )
+    else if (topic.text.isNotEmpty &&
+        NoteSections.read(note).length <= 1)
+      Pill(topic.text),
+    if (editing)
+      NoteTagsEditor(
+        tags: note.tags,
+        onChanged: saving ? null : _setTags,
+      )
+    else if (!reading && note.tags.isNotEmpty)
+      Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [for (final tag in note.tags) Pill('#$tag')],
+      ),
+    const SizedBox(height: 10),
+    if (editing && lib != null) _location(lib),
+    const SizedBox(height: 16),
+    if (editing && pendingFiles.isNotEmpty)
+      ..._buildPendingFileActions(context),
+    if (editing)
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          onPressed: saving ? null : _newTopic,
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(tr(context, 'Añadir tema')),
+        ),
+      ),
+  ];
+
+  Widget _buildTitleField(BuildContext context) {
+    if (!editing) {
+      return SelectableText(
+        title.text,
+        style: Theme.of(context).textTheme.titleLarge,
+      );
+    }
+    return TextField(
+      key: const Key('note-title'),
+      controller: title,
+      maxLength: 200,
+      buildCounter: (
+        _, {
+        required currentLength,
+        required isFocused,
+        maxLength,
+      }) => null,
+      style: Theme.of(context).textTheme.titleLarge,
+      decoration: InputDecoration(
+        labelText: tr(context, 'Título del apunte'),
+        helperText: tr(
+          context,
+          'Un buen nombre ayuda a clasificar mejor a la IA.',
+        ),
+        helperMaxLines: 2,
+        errorText: titleError == null
+            ? null
+            : tr(context, titleError!),
+      ),
+      onChanged: (value) {
+        if (value.trim().isNotEmpty && titleError != null) {
+          setState(() => titleError = null);
+        }
+      },
+    );
+  }
+
+  List<Widget> _buildPendingFileActions(BuildContext context) => [
+    Text(
+      tr(
+        context,
+        'Toca una línea del texto y luego pulsa Insertar.',
+      ),
+    ),
+    TextButton.icon(
+      onPressed: inserting
+          ? null
+          : () async {
+              final files = List<PickedFile>.of(pendingFiles);
+              final insertion = editor.selection.extentOffset
+                  .clamp(0, editor.document.length - 1);
+              await runAction(context, () async {
+                await _insertFiles(files, at: insertion);
+                if (mounted) setState(() => pendingFiles = []);
+              });
+            },
+      icon: const Icon(Icons.add_photo_alternate_outlined),
+      label: Text(
+        tr(context, 'Insertar ${pendingFiles.length} archivos'),
+      ),
+    ),
+  ];
 
   Widget _location(Library lib) => DropdownButtonFormField<String>(
     initialValue: note.folderId,

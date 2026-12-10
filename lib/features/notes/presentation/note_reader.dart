@@ -239,161 +239,8 @@ class NoteReader extends StatelessWidget {
     final blocks = <Widget>[];
     var ordered = 0;
     for (final line in lines) {
-      final textAlign = switch (line.attributes['align']) {
-        'left' => TextAlign.left,
-        'center' => TextAlign.center,
-        'right' => TextAlign.right,
-        'justify' => TextAlign.justify,
-        _ => TextAlign.start,
-      };
-      final text = line.text;
-      final trim = text.trim();
-      final displayBlock =
-          text.contains('\n') &&
-          (trim.startsWith(r'$$') || trim.startsWith(r'\['));
-      final date = RegExp(r'^\d{2}/\d{2}/\d{4}$').hasMatch(trim);
-      final heading = line.attributes['header'] as int? ?? 0;
-      final base = TextStyle(
-        fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-        fontSize: date
-            ? 11
-            : heading == 1
-            ? 23
-            : heading == 2
-            ? 19
-            : heading > 0
-            ? 17
-            : 15,
-        height: date
-            ? 1.4
-            : heading == 0 && wideSpacing
-            ? widePaperLineHeight
-            : 1.65,
-        color: date ? scheme.onSurfaceVariant : scheme.onSurface,
-        fontWeight: !date && heading > 0 ? FontWeight.w600 : FontWeight.normal,
-      );
       ordered = line.attributes['list'] == 'ordered' ? ordered + 1 : 0;
-      final spans = <TextSpan>[
-        if (line.attributes['list'] == 'bullet') const TextSpan(text: '• '),
-        if (line.attributes['list'] == 'ordered') TextSpan(text: '$ordered. '),
-      ];
-      Widget textBlock() {
-        final rendered = NoteMathText._styledSpans(
-          context,
-          spans,
-          base,
-          formulaScale: _readerFormulaScale,
-        );
-        return scan?.text(rendered, base, align: textAlign) ??
-            Text.rich(
-              TextSpan(style: base, children: rendered),
-              textAlign: textAlign,
-            );
-      }
-
-      for (final op in line.runs) {
-        final value = op['insert'];
-        if (value is Map) {
-          final a = note.attachments
-              .where(
-                (a) =>
-                    a.id == NoteDocument.mediaId(value[NoteDocument.mediaKey]),
-              )
-              .firstOrNull;
-          if (a != null) {
-            if (spans.isNotEmpty) {
-              blocks.add(textBlock());
-              spans.clear();
-            }
-            blocks.add(
-              EmbeddedMedia(
-                attachment: a,
-                gallery: note.attachments,
-                widthFactor: NoteDocument.mediaWidth(
-                  value[NoteDocument.mediaKey],
-                ),
-                alignment: NoteDocument.mediaAlignment(
-                  value[NoteDocument.mediaKey],
-                ),
-              ),
-            );
-          }
-          final tableData = value[NoteDocument.tableKey];
-          if (tableData is String) {
-            if (spans.isNotEmpty) {
-              blocks.add(textBlock());
-              spans.clear();
-            }
-            blocks.add(
-              NoteTableView(
-                data: tableData,
-                preparedCells: scan == null
-                    ? null
-                    : NoteTableView.buildCells(
-                        tableData,
-                        buildText: (text, style) => scan.text(
-                          [TextSpan(text: text)],
-                          style,
-                          maxLines: 8,
-                        ),
-                      ),
-              ),
-            );
-          }
-          continue;
-        }
-        final attrs = op['attributes'] as Map? ?? const {};
-        Color? color;
-        Color? backgroundColor;
-        final raw = attrs['color'];
-        final rawBackground = attrs['background'];
-        if (!date &&
-            raw is String &&
-            RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(raw))
-          color = Color(int.parse('FF${raw.substring(1)}', radix: 16));
-        if (!date &&
-            rawBackground is String &&
-            RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(rawBackground)) {
-          backgroundColor = Color(
-            int.parse('FF${rawBackground.substring(1)}', radix: 16),
-          );
-        }
-        final style = base.copyWith(
-          fontSize: date
-              ? 11
-              : double.tryParse(attrs['size']?.toString() ?? '') ??
-                    base.fontSize,
-          fontFamily: attrs['font'] as String? ?? base.fontFamily,
-          fontWeight: attrs['bold'] == true ? FontWeight.bold : base.fontWeight,
-          fontStyle: attrs['italic'] == true
-              ? FontStyle.italic
-              : FontStyle.normal,
-          color: color,
-          backgroundColor: backgroundColor,
-          decoration: TextDecoration.combine([
-            if (attrs['underline'] == true) TextDecoration.underline,
-            if (attrs['strike'] == true) TextDecoration.lineThrough,
-          ]),
-        );
-        spans.add(TextSpan(text: value as String, style: style));
-      }
-      if (spans.isNotEmpty || line.runs.isEmpty) {
-        blocks.add(
-          Padding(
-            padding: displayBlock
-                ? const EdgeInsets.symmetric(vertical: 8)
-                : EdgeInsets.only(
-                    top: date
-                        ? 8
-                        : heading > 0
-                        ? 10
-                        : 2,
-                    bottom: date ? 2 : 8,
-                  ),
-            child: spans.isEmpty ? const SizedBox(height: 5) : textBlock(),
-          ),
-        );
-      }
+      _appendReaderLineBlocks(context, scheme, scan, line, ordered, blocks);
     }
     if (query != null && scan != null && onSearchResult != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -406,5 +253,190 @@ class NoteReader extends StatelessWidget {
         children: blocks,
       ),
     );
+  }
+
+  void _appendReaderLineBlocks(
+    BuildContext context,
+    ColorScheme scheme,
+    NoteSearchRender? scan,
+    _ReadLine line,
+    int ordered,
+    List<Widget> blocks,
+  ) {
+    final textAlign = switch (line.attributes['align']) {
+      'left' => TextAlign.left,
+      'center' => TextAlign.center,
+      'right' => TextAlign.right,
+      'justify' => TextAlign.justify,
+      _ => TextAlign.start,
+    };
+    final text = line.text;
+    final trim = text.trim();
+    final displayBlock =
+        text.contains('\n') &&
+        (trim.startsWith(r'$$') || trim.startsWith(r'\['));
+    final date = RegExp(r'^\d{2}/\d{2}/\d{4}$').hasMatch(trim);
+    final heading = line.attributes['header'] as int? ?? 0;
+    final base = _lineStyle(context, scheme, date, heading);
+    final spans = <TextSpan>[
+      if (line.attributes['list'] == 'bullet') const TextSpan(text: '• '),
+      if (line.attributes['list'] == 'ordered') TextSpan(text: '$ordered. '),
+    ];
+    Widget textBlock() {
+      final rendered = NoteMathText._styledSpans(
+        context,
+        spans,
+        base,
+        formulaScale: _readerFormulaScale,
+      );
+      return scan?.text(rendered, base, align: textAlign) ??
+          Text.rich(
+            TextSpan(style: base, children: rendered),
+            textAlign: textAlign,
+          );
+    }
+
+    for (final op in line.runs) {
+      final value = op['insert'];
+      if (value is Map) {
+        _appendEmbeds(value, scan, spans, blocks, textBlock);
+        continue;
+      }
+      spans.add(_buildRunSpan(op, base, date));
+    }
+    if (spans.isNotEmpty || line.runs.isEmpty) {
+      blocks.add(
+        Padding(
+          padding: _linePadding(displayBlock, date, heading),
+          child: spans.isEmpty ? const SizedBox(height: 5) : textBlock(),
+        ),
+      );
+    }
+  }
+
+  TextStyle _lineStyle(
+    BuildContext context,
+    ColorScheme scheme,
+    bool date,
+    int heading,
+  ) => TextStyle(
+    fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+    fontSize: date
+        ? 11
+        : heading == 1
+        ? 23
+        : heading == 2
+        ? 19
+        : heading > 0
+        ? 17
+        : 15,
+    height: date
+        ? 1.4
+        : heading == 0 && wideSpacing
+        ? widePaperLineHeight
+        : 1.65,
+    color: date ? scheme.onSurfaceVariant : scheme.onSurface,
+    fontWeight: !date && heading > 0 ? FontWeight.w600 : FontWeight.normal,
+  );
+
+  EdgeInsets _linePadding(bool displayBlock, bool date, int heading) {
+    if (displayBlock) return const EdgeInsets.symmetric(vertical: 8);
+    return EdgeInsets.only(
+      top: date ? 8 : (heading > 0 ? 10 : 2),
+      bottom: date ? 2 : 8,
+    );
+  }
+
+  void _appendEmbeds(
+    Map value,
+    NoteSearchRender? scan,
+    List<TextSpan> spans,
+    List<Widget> blocks,
+    Widget Function() textBlock,
+  ) {
+    void flushText() {
+      if (spans.isNotEmpty) {
+        blocks.add(textBlock());
+        spans.clear();
+      }
+    }
+
+    final a = note.attachments
+        .where(
+          (a) =>
+              a.id == NoteDocument.mediaId(value[NoteDocument.mediaKey]),
+        )
+        .firstOrNull;
+    if (a != null) {
+      flushText();
+      blocks.add(
+        EmbeddedMedia(
+          attachment: a,
+          gallery: note.attachments,
+          widthFactor: NoteDocument.mediaWidth(
+            value[NoteDocument.mediaKey],
+          ),
+          alignment: NoteDocument.mediaAlignment(
+            value[NoteDocument.mediaKey],
+          ),
+        ),
+      );
+    }
+    final tableData = value[NoteDocument.tableKey];
+    if (tableData is String) {
+      flushText();
+      blocks.add(
+        NoteTableView(
+          data: tableData,
+          preparedCells: scan == null
+              ? null
+              : NoteTableView.buildCells(
+                  tableData,
+                  buildText: (text, style) => scan.text(
+                    [TextSpan(text: text)],
+                    style,
+                    maxLines: 8,
+                  ),
+                ),
+        ),
+      );
+    }
+  }
+
+  TextSpan _buildRunSpan(Map<String, dynamic> op, TextStyle base, bool date) {
+    final attrs = op['attributes'] as Map? ?? const {};
+    Color? color;
+    Color? backgroundColor;
+    final raw = attrs['color'];
+    final rawBackground = attrs['background'];
+    if (!date &&
+        raw is String &&
+        RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(raw))
+      color = Color(int.parse('FF${raw.substring(1)}', radix: 16));
+    if (!date &&
+        rawBackground is String &&
+        RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(rawBackground)) {
+      backgroundColor = Color(
+        int.parse('FF${rawBackground.substring(1)}', radix: 16),
+      );
+    }
+    final style = base.copyWith(
+      fontSize: date
+          ? 11
+          : double.tryParse(attrs['size']?.toString() ?? '') ??
+                base.fontSize,
+      fontFamily: attrs['font'] as String? ?? base.fontFamily,
+      fontWeight: attrs['bold'] == true ? FontWeight.bold : base.fontWeight,
+      fontStyle: attrs['italic'] == true
+          ? FontStyle.italic
+          : FontStyle.normal,
+      color: color,
+      backgroundColor: backgroundColor,
+      decoration: TextDecoration.combine([
+        if (attrs['underline'] == true) TextDecoration.underline,
+        if (attrs['strike'] == true) TextDecoration.lineThrough,
+      ]),
+    );
+    return TextSpan(text: op['insert'] as String, style: style);
   }
 }
